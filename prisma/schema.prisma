@@ -1,0 +1,387 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+
+// ─── Auth ─────────────────────────────────────────────────────────────────────
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String?
+  passwordHash  String?
+  image         String?
+  aiApiKey      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  profile         Profile?
+  company         Company?     @relation(fields: [companyId], references: [id])
+  companyId       String?
+  accounts        Account[]
+  sessions        Session[]
+  skillMetrics    SkillMetrics?
+  promotionHistory PromotionHistory[]
+  transcript      EngineeringTranscript?
+  notifications   Notification[]
+  tasks           Task[]
+}
+
+model Profile {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  careerPath   String   // frontend/backend/fullstack/devops/mobile/data
+  level        String   // beginner/intermediate/advanced
+  languages    String   // JSON array stored as string
+  currentRole  String   @default("Intern")
+  currentSalary Int     @default(0)
+  equity       Float    @default(0.0)
+  bio          String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// ─── Company (Simulation Engine) ──────────────────────────────────────────────
+
+model Company {
+  id           String   @id @default(cuid())
+  name         String
+  industry     String
+  fundingStage String   // bootstrap/pre-seed/seed/series-a/series-b/public
+  mission      String
+  vision       String
+  clients      String   // JSON
+  techStack    String   // JSON
+  architecture String   // JSON
+  currentSprintId String?
+  roadmap      String   // JSON
+  createdAt    DateTime @default(now())
+
+  users       User[]
+  employees   AIEmployee[]
+  projects    Project[]
+  sprints     Sprint[]
+  events      WorldEvent[]
+  chats       Chat[]
+}
+
+model AIEmployee {
+  id                String   @id @default(cuid())
+  companyId         String
+  company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  role              String   // CEO/EM/PM/SeniorEngineer/QA/DevOps/Security/HR/Recruiter
+  name              String
+  avatar            String?
+  personality       String   // JSON: {traits, tone, goals, quirks}
+  communicationStyle String  // formal/casual/direct/mentoring
+  authorityLevel    Int      // 1-10
+  isOnline          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+
+  memory    AgentMemory[]
+  messages  Message[]
+  tasks     Task[]
+}
+
+model AgentMemory {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   AIEmployee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  content    String
+  type       String   // conversation/observation/feedback/event
+  embedding  String?  // base64 or JSON vector
+  createdAt  DateTime @default(now())
+}
+
+// ─── Engineering Engine ────────────────────────────────────────────────────────
+
+model Project {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name         String
+  description  String
+  repoStructure String  // JSON: folder/file tree
+  techStack    String   // JSON
+  createdAt    DateTime @default(now())
+
+  sprints     Sprint[]
+  files       ProjectFile[]
+  commits     Commit[]
+  pullRequests PullRequest[]
+  deployments Deployment[]
+}
+
+model Sprint {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id])
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id])
+  number      Int
+  goal        String
+  startDate   DateTime
+  endDate     DateTime
+  status      String   @default("active") // active/completed/cancelled
+  createdAt   DateTime @default(now())
+
+  tasks Task[]
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  sprintId    String
+  sprint      Sprint   @relation(fields: [sprintId], references: [id])
+  ticketId    String   // EV-47 format
+  title       String
+  description String
+  type        String   // feature/bug/tech-debt/security
+  priority    String   // critical/high/medium/low
+  status      String   @default("todo") // todo/in-progress/review/done
+  storyPoints Int      @default(3)
+  assigneeId  String?  // User ID
+  assignee    User?    @relation(fields: [assigneeId], references: [id])
+  aiAssigneeId String?
+  aiAssignee  AIEmployee? @relation(fields: [aiAssigneeId], references: [id])
+  deadline    DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  pullRequests PullRequest[]
+}
+
+model ProjectFile {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id])
+  path      String   // e.g., src/auth/middleware.ts
+  name      String
+  content   String   // actual file content
+  language  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Commit {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id])
+  sha         String   @unique @default(cuid())
+  message     String
+  branch      String
+  authorId    String   // User ID
+  diff        String   // JSON diff
+  createdAt   DateTime @default(now())
+
+  pullRequests PullRequest[]
+}
+
+model PullRequest {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id])
+  taskId      String?
+  task        Task?    @relation(fields: [taskId], references: [id])
+  number      Int
+  title       String
+  description String
+  branch      String
+  baseBranch  String   @default("main")
+  status      String   @default("open") // open/merged/closed
+  authorId    String   // User ID
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  commits Commit[]
+  reviews Review[]
+}
+
+model Review {
+  id            String   @id @default(cuid())
+  pullRequestId String
+  pullRequest   PullRequest @relation(fields: [pullRequestId], references: [id], onDelete: Cascade)
+  reviewerId    String   // AIEmployee ID
+  verdict       String   // approved/changes-requested/comment
+  body          String
+  lineComments  String   // JSON array of inline comments
+  categories    String   // JSON: {architecture, naming, performance, security, ...}
+  createdAt     DateTime @default(now())
+}
+
+model Deployment {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id])
+  version   String
+  status    String   // pending/building/testing/deploying/success/failed
+  pipeline  String   // JSON: pipeline stages + status
+  logs      String   // streaming log output
+  deployedAt DateTime?
+  createdAt DateTime @default(now())
+}
+
+// ─── Incidents & Observability ─────────────────────────────────────────────────
+
+model Incident {
+  id          String   @id @default(cuid())
+  companyId   String
+  title       String
+  type        String   // db-crash/memory-leak/api-failure/scaling/auth-bug/payment-failure
+  severity    String   // P1/P2/P3
+  status      String   @default("active") // active/investigating/resolved
+  description String
+  resolvedBy  String?  // User ID
+  resolvedAt  DateTime?
+  timeToResolve Int?   // minutes
+  createdAt   DateTime @default(now())
+}
+
+// ─── Communication ────────────────────────────────────────────────────────────
+
+model Chat {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id])
+  type      String   // channel/dm
+  name      String   // #general, #engineering, etc.
+  employeeId String? // ID of the AIEmployee for DM chats
+  createdAt DateTime @default(now())
+
+  messages Message[]
+}
+
+model Message {
+  id         String     @id @default(cuid())
+  chatId     String
+  chat       Chat       @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  senderId   String?    // User ID or AIEmployee ID
+  senderType String     // user/ai
+  aiEmployee AIEmployee? @relation(fields: [aiEmployeeId], references: [id])
+  aiEmployeeId String?
+  content    String
+  type       String     @default("text") // text/code/image/system
+  createdAt  DateTime   @default(now())
+}
+
+// ─── Assessment Engine ────────────────────────────────────────────────────────
+
+model SkillMetrics {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problemSolving  Float    @default(0)
+  architecture    Float    @default(0)
+  debugging       Float    @default(0)
+  communication   Float    @default(0)
+  git             Float    @default(0)
+  testing         Float    @default(0)
+  security        Float    @default(0)
+  devops          Float    @default(0)
+  leadership      Float    @default(0)
+  documentation   Float    @default(0)
+  database        Float    @default(0)
+  apiDesign       Float    @default(0)
+  learningSpeed   Float    @default(0)
+  consistency     Float    @default(0)
+  updatedAt       DateTime @updatedAt
+}
+
+model PromotionHistory {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fromLevel   String
+  toLevel     String
+  reason      String
+  promotedAt  DateTime @default(now())
+}
+
+model EngineeringTranscript {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prsmerged       Int      @default(0)
+  incidentsSolved Int      @default(0)
+  featuresDelivered Int    @default(0)
+  bugsFixed       Int      @default(0)
+  codeQualityScore Float   @default(0)
+  architectureRating String @default("Intern")
+  leadershipScore  Float   @default(0)
+  promotionLevel   String  @default("Intern")
+  publicSlug      String?  @unique
+  isPublic        Boolean  @default(false)
+  generatedAt     DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// ─── World Events ─────────────────────────────────────────────────────────────
+
+model WorldEvent {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id])
+  type        String   // client-change/funding/layoffs/deadline-shift/security-audit/emergency-bug/investor-meeting
+  title       String
+  description String
+  impact      String   // JSON: what it changes
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
+
+// ─── Notifications ────────────────────────────────────────────────────────────
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   // pr-review/incident/standup/promotion/event
+  title     String
+  body      String
+  href      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+// ─── NextAuth Models ──────────────────────────────────────────────────────────
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expires      DateTime
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
